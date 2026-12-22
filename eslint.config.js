@@ -8,6 +8,7 @@ export default tseslint.config(
   {
     ignores: [
       '**/dist/**',
+      '**/storybook-static/**',
       '**/node_modules/**',
       '**/coverage/**',
       '**/data/**',
