@@ -2,7 +2,7 @@
 
 Dashboard de finanças pessoais full-stack. Projeto de portfólio de Lucas Andrade.
 
-**Stack:** Node.js 22 · Fastify 5 · TypeScript (strict) · SQLite (better-sqlite3) · Zod · React 19 · Vite · TanStack Query · Vitest · MSW · ESLint 9 (flat) · Prettier · GitHub Actions
+**Stack:** Node.js 22 · Fastify 5 · TypeScript (strict) · SQLite (better-sqlite3) · Zod · React 19 · Vite · TanStack Query · Vitest · MSW · Storybook · ESLint 9 (flat) · Prettier · GitHub Actions
 
 ## Arquitetura
 
@@ -74,6 +74,15 @@ npm run seed         # conta demo (demo@finboard.dev / demo-finboard-123) com 3 
 npm run verify       # lint + format + typecheck + testes + build (mesmo gate do CI)
 npm run test:e2e     # Playwright: sobe API (:3100, banco em memória) + SPA (:5174) e roda o fluxo no Chromium
 ```
+
+### Storybook
+
+```bash
+npm run storybook         # http://localhost:6006, com botão de tema claro/escuro
+npm run build-storybook   # versão estática em web/storybook-static
+```
+
+Cada painel de leitura (resumo, saldo do mês, barras do ano, projeção e donut) tem as stories **Com dados**, **Carregando**, **Vazio** e **Erro**, sem precisar da API no ar. As mesmas stories rodam no Vitest (`stories.test.tsx`): o `npm run verify` quebra se uma delas parar de renderizar ou se um painel ficar sem algum dos quatro estados.
 
 ### Com Docker
 
@@ -225,7 +234,7 @@ Uma fatia por dia, sempre com teste e build verde.
 - [x] Healthcheck `/health` e métricas `/metrics` (Prometheus)
 - [x] Teste de carga com autocannon e baseline documentado no README
 - [x] PWA: manifest + service worker com leitura offline do último resumo
-- [ ] Storybook dos componentes de UI com estados (loading, vazio, erro)
+- [x] Storybook dos componentes de UI com estados (loading, vazio, erro)
 - [ ] CI: publicar imagem Docker no GHCR a cada merge na main
 
 ## Progresso
