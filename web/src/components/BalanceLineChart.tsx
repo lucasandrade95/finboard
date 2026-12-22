@@ -7,14 +7,17 @@ import {
   LINE_PADDING,
   LINE_WIDTH,
 } from '../lib/balance-line'
+import { PanelError } from './PanelError'
 import { Skeleton } from './Skeleton'
 
 interface BalanceLineChartProps {
   data: DailyBalance | undefined
   loading: boolean
+  /** A consulta falhou. Com dados de antes em mãos, eles continuam na tela. */
+  error?: boolean
 }
 
-export function BalanceLineChart({ data, loading }: BalanceLineChartProps) {
+export function BalanceLineChart({ data, loading, error = false }: BalanceLineChartProps) {
   const chart = buildBalanceLine(data?.items ?? [])
 
   return (
@@ -22,6 +25,8 @@ export function BalanceLineChart({ data, loading }: BalanceLineChartProps) {
       <h2>{t.balanceLine.title}</h2>
       {loading ? (
         <Skeleton shape="chart" lines={1} label={t.balanceLine.loading} />
+      ) : error && !data ? (
+        <PanelError />
       ) : !chart ? (
         <p className="list-empty">{t.balanceLine.empty}</p>
       ) : (

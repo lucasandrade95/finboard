@@ -219,18 +219,35 @@ function Dashboard() {
       </header>
 
       <main id="conteudo" tabIndex={-1}>
-        <SummaryCards summary={summary.data} loading={summary.isPending} />
+        <SummaryCards summary={summary.data} loading={summary.isPending} error={summary.isError} />
         {(transactions.isError || summary.isError) && (
           <p className="form-error" role="alert">
             {t.dashboard.loadError}
           </p>
         )}
-        <BalanceLineChart data={dailyBalance.data} loading={dailyBalance.isPending} />
-        <YearlyBarsChart year={year} data={yearlySummary.data} loading={yearlySummary.isPending} />
-        <ProjectionPanel data={projection.data} loading={projection.isPending} />
+        <BalanceLineChart
+          data={dailyBalance.data}
+          loading={dailyBalance.isPending}
+          error={dailyBalance.isError}
+        />
+        <YearlyBarsChart
+          year={year}
+          data={yearlySummary.data}
+          loading={yearlySummary.isPending}
+          error={yearlySummary.isError}
+        />
+        <ProjectionPanel
+          data={projection.data}
+          loading={projection.isPending}
+          error={projection.isError}
+        />
         {/* Período customizado vale para o donut e para a lista; os demais gráficos são do mês/ano. */}
         <PeriodFilter value={range} onChange={handleRangeChange} />
-        <CategoryDonut data={expensesByCategory.data} loading={expensesByCategory.isPending} />
+        <CategoryDonut
+          data={expensesByCategory.data}
+          loading={expensesByCategory.isPending}
+          error={expensesByCategory.isError}
+        />
         <BudgetPanel data={budgets.data} loading={budgets.isPending} categories={categoryOptions} />
         <GoalsPanel goals={goals.data} loading={goals.isPending} />
         <CategoriesPanel categories={catalog.data} loading={catalog.isPending} />

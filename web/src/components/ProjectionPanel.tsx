@@ -8,18 +8,21 @@ import {
   LINE_WIDTH,
 } from '../lib/balance-line'
 import { projectionLinePoints, UPCOMING_LIMIT } from '../lib/projection'
+import { PanelError } from './PanelError'
 import { Skeleton } from './Skeleton'
 
 interface ProjectionPanelProps {
   data: BalanceProjection | undefined
   loading: boolean
+  /** A consulta falhou. Com dados de antes em mãos, eles continuam na tela. */
+  error?: boolean
 }
 
 function signClass(cents: number): 'negative' | 'positive' {
   return cents < 0 ? 'negative' : 'positive'
 }
 
-export function ProjectionPanel({ data, loading }: ProjectionPanelProps) {
+export function ProjectionPanel({ data, loading, error = false }: ProjectionPanelProps) {
   const chart = data ? buildBalanceLine(projectionLinePoints(data)) : null
   const upcoming = data?.events.slice(0, UPCOMING_LIMIT) ?? []
   const hidden = (data?.events.length ?? 0) - upcoming.length
@@ -27,7 +30,9 @@ export function ProjectionPanel({ data, loading }: ProjectionPanelProps) {
   return (
     <section className="projection-panel card" aria-busy={loading}>
       <h2>{t.projection.title}</h2>
-      {loading || !data || !chart ? (
+      {error && !data ? (
+        <PanelError />
+      ) : loading || !data || !chart ? (
         <Skeleton shape="chart" lines={1} label={t.projection.loading} />
       ) : (
         <>

@@ -11,6 +11,7 @@ export const ptBR = {
   common: {
     appName: 'Finboard',
     loading: 'Carregando…',
+    panelError: 'Não foi possível carregar estes dados.',
     saving: 'Salvando…',
     remove: 'Remover',
     category: 'Categoria',
@@ -100,6 +101,7 @@ export const ptBR = {
     income: 'Receitas',
     expense: 'Despesas',
     balance: 'Saldo',
+    unavailable: '—',
     loadingCard: (label: string) => `Carregando ${label.toLowerCase()}…`,
     vsPreviousMonth: (delta: string) => `${delta} vs mês anterior`,
     byAccount: 'Saldo por conta no fim do mês',

@@ -1101,6 +1101,10 @@ button[type='submit'].danger {
   padding: 2rem 0;
 }
 
+.panel-error {
+  color: var(--negative);
+}
+
 .actions-col {
   text-align: right;
   width: 1%;

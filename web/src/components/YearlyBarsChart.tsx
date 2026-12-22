@@ -8,19 +8,22 @@ import {
   buildYearlyBars,
   monthIndex,
 } from '../lib/yearly-bars'
+import { PanelError } from './PanelError'
 import { Skeleton } from './Skeleton'
 
 interface YearlyBarsChartProps {
   year: string
   data: YearlySummary | undefined
   loading: boolean
+  /** A consulta falhou. Com dados de antes em mãos, eles continuam na tela. */
+  error?: boolean
 }
 
 function monthName(month: string): string {
   return t.yearlyBars.months[monthIndex(month)] ?? month
 }
 
-export function YearlyBarsChart({ year, data, loading }: YearlyBarsChartProps) {
+export function YearlyBarsChart({ year, data, loading, error = false }: YearlyBarsChartProps) {
   const chart = buildYearlyBars(data?.items ?? [])
 
   return (
@@ -28,6 +31,8 @@ export function YearlyBarsChart({ year, data, loading }: YearlyBarsChartProps) {
       <h2>{t.yearlyBars.title(year)}</h2>
       {loading ? (
         <Skeleton shape="chart" lines={1} label={t.yearlyBars.loading} />
+      ) : error && !data ? (
+        <PanelError />
       ) : !chart || !data ? (
         <p className="list-empty">{t.yearlyBars.empty}</p>
       ) : (

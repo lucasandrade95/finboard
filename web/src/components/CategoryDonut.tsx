@@ -9,14 +9,17 @@ import {
   DONUT_SIZE,
   DONUT_STROKE,
 } from '../lib/donut'
+import { PanelError } from './PanelError'
 import { Skeleton } from './Skeleton'
 
 interface CategoryDonutProps {
   data: ExpensesByCategory | undefined
   loading: boolean
+  /** A consulta falhou. Com dados de antes em mãos, eles continuam na tela. */
+  error?: boolean
 }
 
-export function CategoryDonut({ data, loading }: CategoryDonutProps) {
+export function CategoryDonut({ data, loading, error = false }: CategoryDonutProps) {
   const slices = buildDonutSlices(data?.items ?? [])
 
   return (
@@ -24,6 +27,8 @@ export function CategoryDonut({ data, loading }: CategoryDonutProps) {
       <h2>{t.donut.title}</h2>
       {loading ? (
         <Skeleton shape="circle" lines={1} label={t.donut.loading} />
+      ) : error && !data ? (
+        <PanelError />
       ) : slices.length === 0 ? (
         <p className="list-empty">{t.donut.empty}</p>
       ) : (

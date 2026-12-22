@@ -6,13 +6,15 @@ import { Skeleton } from './Skeleton'
 interface SummaryCardsProps {
   summary: SummaryView | undefined
   loading: boolean
+  /** A consulta falhou. Com dados de antes em mãos, eles continuam na tela. */
+  error?: boolean
 }
 
 function formatDelta(cents: number): string {
   return `${cents >= 0 ? '+' : '-'}${formatBRL(Math.abs(cents))}`
 }
 
-export function SummaryCards({ summary, loading }: SummaryCardsProps) {
+export function SummaryCards({ summary, loading, error = false }: SummaryCardsProps) {
   const balance = summary?.balanceCents ?? 0
   const previous = summary?.previous
   const cards = [
@@ -40,6 +42,8 @@ export function SummaryCards({ summary, loading }: SummaryCardsProps) {
     },
   ]
 
+  // Zero é um valor possível: sem resposta da API, o card não pode afirmar R$ 0,00.
+  const unavailable = error && !summary
   const accounts = summary?.accounts ?? []
 
   return (
@@ -56,6 +60,8 @@ export function SummaryCards({ summary, loading }: SummaryCardsProps) {
             <p className="card-value">
               {loading ? (
                 <Skeleton shape="value" lines={1} label={t.summary.loadingCard(card.label)} />
+              ) : unavailable ? (
+                t.summary.unavailable
               ) : (
                 formatBRL(card.value)
               )}
