@@ -1,7 +1,10 @@
 # Sobe o Finboard completo: JWT_SECRET=... docker compose up --build
+# Ou, com as imagens que o CI publica no GHCR: docker compose pull && docker compose up --no-build
+# (FINBOARD_TAG=sha-<commit> fixa uma versão).
 # SPA em http://localhost:8080 (o nginx repassa /api para a API).
 services:
   api:
+    image: 'ghcr.io/lucasandrade95/finboard-api:${FINBOARD_TAG:-latest}'
     build:
       context: .
       target: api
@@ -13,6 +16,7 @@ services:
     restart: unless-stopped
 
   web:
+    image: 'ghcr.io/lucasandrade95/finboard-web:${FINBOARD_TAG:-latest}'
     build:
       context: .
       target: web
