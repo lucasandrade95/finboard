@@ -93,6 +93,15 @@ docker compose exec api node server/dist/seed.js --force        # opcional: popu
 
 O `Dockerfile` é multi-stage: um estágio instala o workspace e compila API (`tsc`) e SPA (`vite build`); a imagem `api` leva só `dist/` e as dependências de produção (sem TypeScript, Vite nem código-fonte), roda como usuário `node` e tem `HEALTHCHECK` no `/health`; a imagem `web` é um nginx servindo o build estático e repassando `/api` para a API — mesma origem, sem CORS. O banco fica no volume `finboard-data` e sobrevive a `docker compose down` (só `down -v` apaga). A API sobe com `TRUST_PROXY=true`, então o rate limit conta pelo IP do cliente que o nginx repassa, e não pelo IP do próprio nginx.
 
+Todo push na `main` que passa no CI inteiro (verify, typecheck, e2e e build das imagens) publica `ghcr.io/lucasandrade95/finboard-api` e `finboard-web` no GHCR, com as tags `latest` e `sha-<commit>`. Para rodar sem compilar nada:
+
+```bash
+export JWT_SECRET=$(openssl rand -hex 32)
+docker compose pull && docker compose up --no-build             # FINBOARD_TAG=sha-<commit completo> fixa uma versão
+```
+
+As imagens são `linux/amd64`; em Mac com Apple Silicon, use `export DOCKER_DEFAULT_PLATFORM=linux/amd64` antes (roda emulado) ou compile localmente com `--build`. Pacote novo nasce privado no GHCR: enquanto a visibilidade não for trocada para pública nas configurações do pacote, o `pull` exige `docker login ghcr.io`.
+
 ### Teste de carga
 
 ```bash
@@ -235,7 +244,7 @@ Uma fatia por dia, sempre com teste e build verde.
 - [x] Teste de carga com autocannon e baseline documentado no README
 - [x] PWA: manifest + service worker com leitura offline do último resumo
 - [x] Storybook dos componentes de UI com estados (loading, vazio, erro)
-- [ ] CI: publicar imagem Docker no GHCR a cada merge na main
+- [x] CI: publicar imagem Docker no GHCR a cada merge na main
 
 ## Progresso
 
