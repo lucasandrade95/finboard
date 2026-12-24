@@ -10,12 +10,27 @@ export const tagNameSchema = z
   .max(30)
   .regex(/^[^,]+$/, 'tag não pode conter vírgula')
 
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+
+// O regex sozinho aceita 2026-02-30: o round-trip pelo Date pega o dia que não existe.
+function isCalendarDate(value: string): boolean {
+  const date = new Date(`${value}T00:00:00Z`)
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
+}
+
+/** Data `YYYY-MM-DD` que existe no calendário: a regra única de toda data que entra na API. */
+export const calendarDateSchema = z
+  .string()
+  .regex(DATE_PATTERN, 'data esperada no formato YYYY-MM-DD')
+  // O Zod roda o refine mesmo com a regex falhando: fora do formato, quem reclama é só ela.
+  .refine((value) => !DATE_PATTERN.test(value) || isCalendarDate(value), 'data inexistente')
+
 export const createTransactionSchema = z.object({
   type: transactionTypeSchema,
   description: z.string().trim().min(1).max(200),
   amountCents: z.number().int().positive(),
   category: z.string().trim().min(1).max(50).default('geral'),
-  occurredOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'data esperada no formato YYYY-MM-DD'),
+  occurredOn: calendarDateSchema,
   recurring: z.boolean().default(false),
   // Conta/carteira do lançamento; `null` é "sem conta" (o padrão de quem não usa contas).
   accountId: z.number().int().positive().nullable().default(null),
@@ -50,21 +65,10 @@ export const yearQuerySchema = z.object({
   year: z.string().regex(/^\d{4}$/, 'ano esperado no formato YYYY'),
 })
 
-// O regex sozinho aceita 2026-02-30: o round-trip pelo Date pega o dia que não existe.
-function isCalendarDate(value: string): boolean {
-  const date = new Date(`${value}T00:00:00Z`)
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
-}
-
-const periodDateSchema = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'data esperada no formato YYYY-MM-DD')
-  .refine(isCalendarDate, 'data inexistente')
-
 // Período customizado: `from`/`to` inclusivos e cada um opcional (intervalo aberto numa ponta).
 const periodQueryShape = {
-  from: periodDateSchema.optional(),
-  to: periodDateSchema.optional(),
+  from: calendarDateSchema.optional(),
+  to: calendarDateSchema.optional(),
 }
 
 /**
