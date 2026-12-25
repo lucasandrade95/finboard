@@ -17,6 +17,7 @@ import {
   registerRequestContext,
   resolveRequestId,
 } from './http/request-context.js'
+import { startRecurringJob } from './jobs/recurring.js'
 import { createLogMailer, type Mailer } from './mail/mailer.js'
 import { AccountsRepository } from './modules/accounts/repository.js'
 import { registerAccountRoutes } from './modules/accounts/routes.js'
@@ -78,7 +79,7 @@ export interface BuildAppOptions {
   dbPath: string
   /** `true` = pino em `info` no stdout; default: sem log (testes). */
   logger?: boolean | AppLoggerOptions
-  /** Mês alvo da geração de recorrentes no boot (YYYY-MM); default: mês atual. Testes injetam. */
+  /** Fixa o mês da geração de recorrentes (YYYY-MM); default: mês atual, revisto a cada hora. */
   recurringMonth?: string
   /** Segredo HMAC dos JWTs; default só para dev/testes (o server.ts passa o do env). */
   jwtSecret?: string
@@ -238,19 +239,15 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   registerProjectionRoutes(app, new ProjectionRepository(db))
   registerReportRoutes(app, repository)
 
-  // Uma passada por dono: cada conta tem as próprias séries recorrentes.
-  const month = options.recurringMonth ?? currentMonth()
-  const generated = repository
-    .listOwnersWithRecurring()
-    .reduce(
-      (count, userId) => count + repository.generateRecurringForMonth(userId, month).length,
-      0,
-    )
-  if (generated > 0) {
-    app.log.info({ count: generated }, 'transações recorrentes geradas para o mês')
-  }
+  const stopRecurringJob = startRecurringJob({
+    currentMonth: () => options.recurringMonth ?? currentMonth(),
+    generate: (month) => repository.generateRecurringForAllOwners(month),
+    log: app.log,
+  })
 
   app.addHook('onClose', () => {
+    // Antes de fechar o banco: nenhuma verificação roda contra uma conexão fechada.
+    stopRecurringJob()
     db.close()
   })
 

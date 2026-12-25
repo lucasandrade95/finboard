@@ -116,7 +116,7 @@ const transaction = {
     amountCents: { type: 'integer', example: 32990, description: 'Valor em centavos (inteiro)' },
     category: { type: 'string', example: 'mercado' },
     occurredOn: { type: 'string', pattern: DATE_PATTERN, example: '2026-09-18' },
-    recurring: { type: 'boolean', description: 'Série que ganha cópia mensal no boot da API' },
+    recurring: { type: 'boolean', description: 'Série que ganha cópia automática a cada mês' },
     accountId: { type: ['integer', 'null'], description: 'Conta/carteira; null = sem conta' },
     transferId: {
       type: ['integer', 'null'],

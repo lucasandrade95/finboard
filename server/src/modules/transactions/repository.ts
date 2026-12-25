@@ -666,7 +666,7 @@ export class TransactionsRepository {
   }
 
   /**
-   * Donos que têm alguma série recorrente. O boot gera o mês de cada um em
+   * Donos que têm alguma série recorrente. A geração faz o mês de cada um em
    * separado: sem isso a geração só enxergaria as transações de um usuário.
    */
   listOwnersWithRecurring(): number[] {
@@ -729,5 +729,19 @@ export class TransactionsRepository {
       return created
     })
     return generate()
+  }
+
+  /**
+   * Uma passada por dono, numa transação só: se uma conta falhar, nenhuma fica gerada
+   * e a nova tentativa parte do zero. Devolve quantas transações criou.
+   */
+  generateRecurringForAllOwners(month: string): number {
+    const generateAll = this.db.transaction((): number =>
+      this.listOwnersWithRecurring().reduce(
+        (count, userId) => count + this.generateRecurringForMonth(userId, month).length,
+        0,
+      ),
+    )
+    return generateAll()
   }
 }
