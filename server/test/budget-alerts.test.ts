@@ -37,6 +37,7 @@ beforeEach(async () => {
     rateLimit: false,
     mailer: memoryMailer,
     appUrl: 'https://finboard.example/',
+    recurringMonth: '2026-10',
   })
   await app.ready()
   auth = await registerAndAuthorize()
@@ -189,6 +190,83 @@ describe('alerta de orçamento por e-mail', () => {
     expect(outbox.map((message) => message.subject)).toEqual([
       'Finboard: orçamento de mercado em 80%',
     ])
+  })
+
+  describe('compra parcelada', () => {
+    async function addInstallment(fields: Record<string, unknown> = {}) {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/api/installments',
+        headers: { authorization: auth },
+        payload: {
+          description: 'Notebook',
+          totalCents: 36000,
+          installmentCount: 3,
+          firstDueOn: '2026-10-15',
+          category: 'eletrônicos',
+          ...fields,
+        },
+      })
+      expect(response.statusCode).toBe(201)
+    }
+
+    it('avisa pelo valor da parcela, com um e-mail só mesmo que todo mês estoure', async () => {
+      await setBudget('eletrônicos', 10000)
+
+      await addInstallment()
+
+      expect(outbox.map((message) => message.subject)).toEqual([
+        'Finboard: orçamento de eletrônicos estourado',
+      ])
+      expect(outbox[0]?.text).toContain('em outubro de 2026')
+      expect(outbox[0]?.text).toContain('Gasto até agora: R$ 120,00 de R$ 100,00 (120%).')
+    })
+
+    it('soma a parcela ao que já foi gasto na categoria', async () => {
+      await setBudget('eletrônicos', 20000)
+      await addTransaction({ amountCents: 5000, category: 'eletrônicos' })
+      expect(outbox).toHaveLength(0)
+
+      await addInstallment()
+
+      expect(outbox.map((message) => message.subject)).toEqual([
+        'Finboard: orçamento de eletrônicos em 80%',
+      ])
+    })
+
+    it('não avisa quando o total passa do orçamento, mas a parcela cabe', async () => {
+      await setBudget('eletrônicos', 20000)
+
+      await addInstallment()
+
+      expect(outbox).toHaveLength(0)
+    })
+
+    it('compra em andamento avisa sobre o mês vigente, não sobre o da primeira parcela', async () => {
+      await setBudget('eletrônicos', 10000)
+
+      await addInstallment({ firstDueOn: '2026-08-31' })
+
+      expect(outbox).toHaveLength(1)
+      expect(outbox[0]?.text).toContain('em outubro de 2026')
+    })
+
+    it('primeira parcela no futuro avisa sobre o mês em que ela vence', async () => {
+      await setBudget('eletrônicos', 10000)
+
+      await addInstallment({ firstDueOn: '2027-01-10' })
+
+      expect(outbox).toHaveLength(1)
+      expect(outbox[0]?.text).toContain('em janeiro de 2027')
+    })
+
+    it('compra que já terminou de ser paga não avisa', async () => {
+      await setBudget('eletrônicos', 10000)
+
+      await addInstallment({ firstDueOn: '2026-07-10' })
+
+      expect(outbox).toHaveLength(0)
+    })
   })
 
   it('usa o orçamento e o gasto de cada conta, e avisa só o dono', async () => {
