@@ -1,15 +1,33 @@
 import type { FastifyInstance } from 'fastify'
 import type { AccountsRepository } from '../accounts/repository.js'
 import { ownerId, protectedRoute } from '../auth/authenticate.js'
+import type { BudgetAlertNotifier, BudgetScope } from '../budgets/alerts.js'
 import { installmentDocs } from '../../docs/schemas.js'
 import { idParamSchema } from '../transactions/schemas.js'
-import type { InstallmentsRepository } from './repository.js'
+import type { InstallmentRecord, InstallmentsRepository } from './repository.js'
 import { createInstallmentSchema } from './schemas.js'
+
+/**
+ * Mês avaliado no orçamento ao registrar a compra: o da próxima parcela a vencer (a do
+ * mês vigente conta). Um só, e não todos: 48 parcelas acima do limite seriam 48 e-mails
+ * de uma vez. Compra que já terminou de ser paga não avisa nada.
+ */
+export function installmentAlertScope(
+  { category, firstDueOn, lastDueOn }: InstallmentRecord,
+  currentMonth: string,
+): BudgetScope[] {
+  const firstMonth = firstDueOn.slice(0, 7)
+  // YYYY-MM compara como texto; há uma parcela em todo mês entre a primeira e a última.
+  const month = firstMonth > currentMonth ? firstMonth : currentMonth
+  return month <= lastDueOn.slice(0, 7) ? [{ category, month }] : []
+}
 
 export function registerInstallmentRoutes(
   app: FastifyInstance,
   repository: InstallmentsRepository,
   accounts: AccountsRepository,
+  budgetAlerts: BudgetAlertNotifier,
+  currentMonth: () => string,
 ): void {
   // Sem filtro de mês: um parcelamento atravessa vários meses e é listado inteiro.
   app.get(
@@ -31,7 +49,9 @@ export function registerInstallmentRoutes(
           issues: [{ path: 'accountId', message: 'conta não encontrada' }],
         })
       }
-      return reply.code(201).send(repository.create(userId, input))
+      const created = repository.create(userId, input)
+      budgetAlerts.check(userId, installmentAlertScope(created, currentMonth()), request.log)
+      return reply.code(201).send(created)
     },
   )
 

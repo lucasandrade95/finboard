@@ -1164,7 +1164,8 @@ export const installmentDocs = {
     summary: 'Registra compra parcelada',
     description:
       'Gera uma despesa por parcela, mês a mês a partir de `firstDueOn` (dia limitado ao fim ' +
-      'do mês). As parcelas somam exatamente o total; a sobra de centavos vai na primeira.',
+      'do mês). As parcelas somam exatamente o total; a sobra de centavos vai na primeira. ' +
+      'Se a próxima parcela levar a categoria a 80% ou a 100% do orçamento, sai um e-mail.',
     body: {
       type: 'object',
       required: ['description', 'totalCents', 'installmentCount', 'firstDueOn'],

@@ -79,7 +79,7 @@ export interface BuildAppOptions {
   dbPath: string
   /** `true` = pino em `info` no stdout; default: sem log (testes). */
   logger?: boolean | AppLoggerOptions
-  /** Fixa o mês da geração de recorrentes (YYYY-MM); default: mês atual, revisto a cada hora. */
+  /** Fixa o mês vigente (YYYY-MM) das recorrentes e do aviso de parcelamento; default: o do relógio. */
   recurringMonth?: string
   /** Segredo HMAC dos JWTs; default só para dev/testes (o server.ts passa o do env). */
   jwtSecret?: string
@@ -223,24 +223,32 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   )
   registerPrivacyRoutes(app, new PrivacyRepository(db), users, authRateLimit)
   const accounts = new AccountsRepository(db)
-  registerTransactionRoutes(
-    app,
-    repository,
-    accounts,
-    new BudgetAlertNotifier(new BudgetAlertsRepository(db), users, mailer, appUrl),
+  const budgetAlerts = new BudgetAlertNotifier(
+    new BudgetAlertsRepository(db),
+    users,
+    mailer,
+    appUrl,
   )
+  const activeMonth = () => options.recurringMonth ?? currentMonth()
+  registerTransactionRoutes(app, repository, accounts, budgetAlerts)
   registerAttachmentRoutes(app, new AttachmentsRepository(db))
   registerBudgetRoutes(app, new BudgetsRepository(db))
   registerGoalRoutes(app, new GoalsRepository(db))
   registerCategoryRoutes(app, new CategoriesRepository(db))
   registerAccountRoutes(app, accounts)
   registerTransferRoutes(app, new TransfersRepository(db), accounts)
-  registerInstallmentRoutes(app, new InstallmentsRepository(db, repository), accounts)
+  registerInstallmentRoutes(
+    app,
+    new InstallmentsRepository(db, repository),
+    accounts,
+    budgetAlerts,
+    activeMonth,
+  )
   registerProjectionRoutes(app, new ProjectionRepository(db))
   registerReportRoutes(app, repository)
 
   const stopRecurringJob = startRecurringJob({
-    currentMonth: () => options.recurringMonth ?? currentMonth(),
+    currentMonth: activeMonth,
     generate: (month) => repository.generateRecurringForAllOwners(month),
     log: app.log,
   })
