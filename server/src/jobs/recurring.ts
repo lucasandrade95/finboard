@@ -1,4 +1,5 @@
 import type { FastifyBaseLogger } from 'fastify'
+import type { RecurringBatch } from '../modules/transactions/repository.js'
 
 /** De hora em hora basta: a cópia do mês novo aparece no máximo 1 h depois da virada. */
 export const RECURRING_CHECK_INTERVAL_MS = 60 * 60 * 1000
@@ -6,8 +7,10 @@ export const RECURRING_CHECK_INTERVAL_MS = 60 * 60 * 1000
 export interface RecurringJobOptions {
   /** Mês vigente (YYYY-MM), consultado a cada verificação. */
   currentMonth: () => string
-  /** Gera as recorrentes do mês para todas as contas, tudo ou nada; devolve quantas criou. */
-  generate: (month: string) => number
+  /** Gera as recorrentes do mês para todas as contas, tudo ou nada; devolve o que criou por conta. */
+  generate: (month: string) => RecurringBatch[]
+  /** Chamado uma vez por conta que ganhou cópias, com a geração já gravada. */
+  onGenerated: (batch: RecurringBatch) => void
   log: Pick<FastifyBaseLogger, 'info' | 'error'>
 }
 
@@ -19,11 +22,27 @@ export interface RecurringJobOptions {
  * Só roda quando o mês avança, não a cada verificação: a geração recriaria uma cópia
  * que a pessoa excluiu de propósito no meio do mês.
  */
-export function startRecurringJob({ currentMonth, generate, log }: RecurringJobOptions) {
+export function startRecurringJob({
+  currentMonth,
+  generate,
+  onGenerated,
+  log,
+}: RecurringJobOptions) {
   const run = (month: string) => {
-    const count = generate(month)
-    if (count > 0) {
-      log.info({ count, month }, 'transações recorrentes geradas para o mês')
+    const batches = generate(month)
+    if (batches.length === 0) {
+      return
+    }
+    const count = batches.reduce((total, { created }) => total + created.length, 0)
+    log.info({ count, month }, 'transações recorrentes geradas para o mês')
+    for (const batch of batches) {
+      try {
+        onGenerated(batch)
+      } catch (error) {
+        // As cópias já estão gravadas: falhar no aviso de uma conta não impede o das outras,
+        // não derruba o boot nem refaz a geração.
+        log.error({ err: error, month }, 'falha ao processar recorrentes geradas')
+      }
     }
   }
 

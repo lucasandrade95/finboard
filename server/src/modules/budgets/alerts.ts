@@ -76,8 +76,8 @@ export class BudgetAlertsRepository {
 }
 
 /**
- * Liga o registro dos avisos ao envio do e-mail. As rotas chamam `check` depois de
- * gravar uma despesa; o envio não é aguardado, então provedor lento ou fora do ar
+ * Liga o registro dos avisos ao envio do e-mail. As rotas e a geração das recorrentes
+ * chamam `check` depois de gravar uma despesa; o envio não é aguardado, então provedor lento ou fora do ar
  * não atrasa nem derruba o lançamento — só vai para o log.
  */
 export class BudgetAlertNotifier {

@@ -27,7 +27,11 @@ import { PasswordResetRepository } from './modules/auth/password-reset.js'
 import { RefreshTokensRepository } from './modules/auth/refresh-tokens.js'
 import { UsersRepository } from './modules/auth/repository.js'
 import { registerAuthRoutes } from './modules/auth/routes.js'
-import { BudgetAlertNotifier, BudgetAlertsRepository } from './modules/budgets/alerts.js'
+import {
+  BudgetAlertNotifier,
+  BudgetAlertsRepository,
+  expenseScope,
+} from './modules/budgets/alerts.js'
 import { BudgetsRepository } from './modules/budgets/repository.js'
 import { registerBudgetRoutes } from './modules/budgets/routes.js'
 import { CategoriesRepository } from './modules/categories/repository.js'
@@ -250,6 +254,9 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const stopRecurringJob = startRecurringJob({
     currentMonth: activeMonth,
     generate: (month) => repository.generateRecurringForAllOwners(month),
+    // Aluguel gerado na virada também consome orçamento, sem ninguém ter chamado uma rota.
+    onGenerated: ({ userId, created }) =>
+      budgetAlerts.check(userId, created.flatMap(expenseScope), app.log),
     log: app.log,
   })
 

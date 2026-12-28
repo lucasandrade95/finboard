@@ -210,6 +210,12 @@ function toRecord(row: TransactionRow, tags: string[], hasAttachment: boolean): 
   }
 }
 
+/** Cópias recorrentes criadas para uma conta numa passada da geração. */
+export interface RecurringBatch {
+  userId: number
+  created: TransactionRecord[]
+}
+
 /**
  * Todo método recebe o `userId` como primeiro argumento e ele entra no WHERE de
  * toda consulta — inclusive nas de escrita. Não existe leitura nem alteração
@@ -733,14 +739,13 @@ export class TransactionsRepository {
 
   /**
    * Uma passada por dono, numa transação só: se uma conta falhar, nenhuma fica gerada
-   * e a nova tentativa parte do zero. Devolve quantas transações criou.
+   * e a nova tentativa parte do zero. Devolve o que criou, por dono que teve algo novo.
    */
-  generateRecurringForAllOwners(month: string): number {
-    const generateAll = this.db.transaction((): number =>
-      this.listOwnersWithRecurring().reduce(
-        (count, userId) => count + this.generateRecurringForMonth(userId, month).length,
-        0,
-      ),
+  generateRecurringForAllOwners(month: string): RecurringBatch[] {
+    const generateAll = this.db.transaction((): RecurringBatch[] =>
+      this.listOwnersWithRecurring()
+        .map((userId) => ({ userId, created: this.generateRecurringForMonth(userId, month) }))
+        .filter(({ created }) => created.length > 0),
     )
     return generateAll()
   }
