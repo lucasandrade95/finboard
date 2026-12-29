@@ -1229,6 +1229,115 @@ describe('transações recorrentes', () => {
     expect(body.total).toBe(1)
     expect(body.items[0]).toMatchObject({ description: 'Assinatura', occurredOn: '2026-09-12' })
   })
+
+  describe('ocorrência que sai da série', () => {
+    const rent = (overrides: Record<string, unknown> = {}) =>
+      validPayload({ description: 'Aluguel', recurring: true, ...overrides })
+
+    async function createIn(instance: FastifyInstance, payload: Record<string, unknown>) {
+      const response = await injectAs(instance, {
+        method: 'POST',
+        url: '/api/transactions',
+        payload,
+      })
+      expect(response.statusCode).toBe(201)
+      return response.json().id as number
+    }
+
+    async function edit(instance: FastifyInstance, id: number, payload: Record<string, unknown>) {
+      const response = await injectAs(instance, {
+        method: 'PUT',
+        url: `/api/transactions/${id}`,
+        payload,
+      })
+      expect(response.statusCode).toBe(200)
+    }
+
+    /** Sobe a API no mês pedido e devolve o que existe nele depois da geração. */
+    async function descriptionsAfterBoot(month: string): Promise<string[]> {
+      const instance = await bootApp(month)
+      const response = await injectAs(instance, {
+        method: 'GET',
+        url: `/api/transactions?month=${month}`,
+      })
+      await instance.close()
+      return (response.json().items as Array<{ description: string }>)
+        .map((item) => item.description)
+        .sort()
+    }
+
+    it('desmarcar a mais recente encerra a série, sem duplicar no mesmo mês', async () => {
+      const first = await bootApp('2026-08')
+      await createIn(first, rent({ occurredOn: '2026-07-05' }))
+      const latest = await createIn(first, rent({ occurredOn: '2026-08-05' }))
+      await edit(first, latest, rent({ occurredOn: '2026-08-05', recurring: false }))
+      await first.close()
+
+      expect(await descriptionsAfterBoot('2026-08')).toEqual(['Aluguel'])
+      expect(await descriptionsAfterBoot('2026-09')).toEqual([])
+    })
+
+    it('renomear a mais recente continua a série só com o nome novo', async () => {
+      const first = await bootApp('2026-08')
+      await createIn(first, rent({ occurredOn: '2026-07-05' }))
+      const latest = await createIn(first, rent({ occurredOn: '2026-08-05' }))
+      await edit(first, latest, rent({ occurredOn: '2026-08-05', description: 'Aluguel novo' }))
+      await first.close()
+
+      expect(await descriptionsAfterBoot('2026-08')).toEqual(['Aluguel novo'])
+      expect(await descriptionsAfterBoot('2026-09')).toEqual(['Aluguel novo'])
+    })
+
+    it('desmarcar uma antiga não encerra a série que segue depois dela', async () => {
+      const first = await bootApp('2026-08')
+      const oldest = await createIn(first, rent({ occurredOn: '2026-07-05' }))
+      await createIn(first, rent({ occurredOn: '2026-08-05' }))
+      await edit(first, oldest, rent({ occurredOn: '2026-07-05', recurring: false }))
+      await first.close()
+
+      expect(await descriptionsAfterBoot('2026-09')).toEqual(['Aluguel'])
+    })
+
+    it('mexe só na própria série e na própria conta, com registro no histórico', async () => {
+      const first = await bootApp('2026-08')
+      const previous = await createIn(first, rent({ occurredOn: '2026-07-05' }))
+      const latest = await createIn(first, rent({ occurredOn: '2026-08-05' }))
+      await createIn(first, rent({ description: 'Internet', occurredOn: '2026-07-10' }))
+      const other = await registerAndAuthorize(first, {
+        email: 'vizinha@example.com',
+        password: 'outra-senha-456',
+      })
+      const otherRent = await first.inject({
+        method: 'POST',
+        url: '/api/transactions',
+        headers: { authorization: other },
+        payload: rent({ occurredOn: '2026-07-05' }),
+      })
+      expect(otherRent.statusCode).toBe(201)
+
+      await edit(first, latest, rent({ occurredOn: '2026-08-05', recurring: false }))
+
+      const history = await injectAs(first, {
+        method: 'GET',
+        url: `/api/transactions/${previous}/history`,
+      })
+      expect(history.json().items[0]).toMatchObject({
+        action: 'updated',
+        changes: [{ field: 'recurring', from: true, to: false }],
+      })
+      await first.close()
+
+      expect(await descriptionsAfterBoot('2026-09')).toEqual(['Internet'])
+      const last = await bootApp('2026-09')
+      const neighbour = await last.inject({
+        method: 'GET',
+        url: '/api/transactions?month=2026-09',
+        headers: { authorization: other },
+      })
+      await last.close()
+      expect(neighbour.json().total).toBe(1)
+    })
+  })
 })
 
 describe('GET /api/transactions/export.csv', () => {
