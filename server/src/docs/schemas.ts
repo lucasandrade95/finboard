@@ -451,6 +451,10 @@ export const transactionDocs = {
     ...authenticated,
     tags: ['transações'],
     summary: 'Atualiza transação',
+    description:
+      'Desmarcar `recurring`, ou trocar tipo, descrição ou categoria de uma recorrente, tira o ' +
+      'lançamento da série e desmarca as ocorrências anteriores dela, para que não gere mais ' +
+      'cópias. Se houver ocorrência posterior, a série continua por ela.',
     params: { type: 'object', properties: { id: { type: 'integer' } } },
     body: transactionBody,
     response: {

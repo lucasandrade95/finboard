@@ -210,6 +210,15 @@ function toRecord(row: TransactionRow, tags: string[], hasAttachment: boolean): 
   }
 }
 
+/** Identidade de uma série recorrente: lançamentos com a mesma chave são o mesmo compromisso. */
+function seriesKey({
+  type,
+  description,
+  category,
+}: Pick<TransactionRecord, 'type' | 'description' | 'category'>): string {
+  return `${type}|${description}|${category}`
+}
+
 /** Cópias recorrentes criadas para uma conta numa passada da geração. */
 export interface RecurringBatch {
   userId: number
@@ -373,9 +382,35 @@ export class TransactionsRepository {
       if (changes.length > 0) {
         this.recordAudit(userId, id, 'updated', changes)
       }
+      if (before.recurring && (!after.recurring || seriesKey(before) !== seriesKey(after))) {
+        this.endSeriesUpTo(userId, before)
+      }
       return after
     })
     return update()
+  }
+
+  /**
+   * Desmarca as ocorrências da série até a data da que saiu dela (desmarcada ou com outro
+   * nome, tipo ou categoria). Sem isso a geração usaria a cópia do mês anterior como modelo
+   * e a série voltaria sozinha. Ocorrência posterior fica como está: a série segue por ela.
+   */
+  private endSeriesUpTo(userId: number, left: TransactionRecord): void {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM transactions
+         WHERE user_id = ? AND recurring = 1 AND type = ? AND description = ? AND category = ?
+           AND occurred_on <= ?`,
+      )
+      .all(userId, left.type, left.description, left.category, left.occurredOn) as TransactionRow[]
+    const unmark = this.db.prepare(
+      'UPDATE transactions SET recurring = 0 WHERE id = ? AND user_id = ?',
+    )
+    for (const record of this.toRecords(rows)) {
+      unmark.run(record.id, userId)
+      const changes = diffTransactions(record, { ...record, recurring: false })
+      this.recordAudit(userId, record.id, 'updated', changes)
+    }
   }
 
   deleteById(userId: number, id: number): boolean {
@@ -711,7 +746,7 @@ export class TransactionsRepository {
       const done = new Set(existing.map((row) => row.key))
       const created: TransactionRecord[] = []
       for (const template of templates) {
-        const key = `${template.type}|${template.description}|${template.category}`
+        const key = seriesKey(template)
         if (done.has(key)) {
           continue
         }
