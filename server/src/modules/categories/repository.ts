@@ -40,7 +40,8 @@ function isUniqueViolation(error: unknown): boolean {
  *
  * As transações e os orçamentos seguem referenciando a categoria pelo nome (texto),
  * então renomear aqui propaga o novo nome para os dois, na mesma transação do
- * banco — senão o histórico ficaria preso ao nome antigo, fora do catálogo.
+ * banco — senão o histórico ficaria preso ao nome antigo, fora do catálogo. Os avisos
+ * de orçamento já enviados vão junto, para o mesmo limiar não gerar outro e-mail.
  * Remover do catálogo não mexe em lançamento nenhum: o nome só perde cor e ícone.
  */
 export class CategoriesRepository {
@@ -96,11 +97,7 @@ export class CategoriesRepository {
           this.db
             .prepare('UPDATE transactions SET category = ? WHERE user_id = ? AND category = ?')
             .run(input.name, userId, current.name)
-          // OR IGNORE: se já existe orçamento com o nome novo, ele vence e o antigo
-          // fica onde está — nada é sobrescrito nem apagado sem o usuário pedir.
-          this.db
-            .prepare('UPDATE OR IGNORE budgets SET category = ? WHERE user_id = ? AND category = ?')
-            .run(input.name, userId, current.name)
+          this.renameBudget(userId, current.name, input.name)
         }
       })()
     } catch (error) {
@@ -110,6 +107,25 @@ export class CategoriesRepository {
 
     const updated = this.findById(userId, id)
     return updated ? { status: 'ok', category: updated } : { status: 'not_found' }
+  }
+
+  /**
+   * Se já existe orçamento com o nome novo, ele vence e o antigo fica onde está, com os
+   * próprios avisos — nada é sobrescrito nem apagado sem o usuário pedir.
+   */
+  private renameBudget(userId: number, from: string, to: string): void {
+    const taken = this.db
+      .prepare('SELECT 1 FROM budgets WHERE user_id = ? AND category = ?')
+      .get(userId, to)
+    if (taken) return
+
+    this.db
+      .prepare('UPDATE budgets SET category = ? WHERE user_id = ? AND category = ?')
+      .run(to, userId, from)
+    // OR IGNORE: o nome novo pode ter avisos de um orçamento já removido.
+    this.db
+      .prepare('UPDATE OR IGNORE budget_alerts SET category = ? WHERE user_id = ? AND category = ?')
+      .run(to, userId, from)
   }
 
   deleteById(userId: number, id: number): boolean {
