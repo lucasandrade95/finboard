@@ -269,6 +269,76 @@ describe('alerta de orçamento por e-mail', () => {
     })
   })
 
+  describe('categoria renomeada no catálogo', () => {
+    async function createCategory(name: string, as = auth): Promise<number> {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/api/categories/catalog',
+        headers: { authorization: as },
+        payload: { name, color: '#22c55e' },
+      })
+      expect(response.statusCode).toBe(201)
+      return (response.json() as { id: number }).id
+    }
+
+    async function renameCategory(id: number, name: string) {
+      const response = await app.inject({
+        method: 'PUT',
+        url: `/api/categories/catalog/${id}`,
+        headers: { authorization: auth },
+        payload: { name, color: '#22c55e' },
+      })
+      expect(response.statusCode).toBe(200)
+    }
+
+    it('não repete o aviso já enviado e ainda avisa o limiar seguinte', async () => {
+      const id = await createCategory('mercado')
+      await setBudget('mercado', 10000)
+      await addTransaction({ amountCents: 8000, category: 'mercado' })
+      expect(outbox).toHaveLength(1)
+
+      await renameCategory(id, 'supermercado')
+      await addTransaction({ amountCents: 500, category: 'supermercado' })
+      expect(outbox).toHaveLength(1)
+
+      await addTransaction({ amountCents: 1500, category: 'supermercado' })
+      expect(outbox.map((message) => message.subject)).toEqual([
+        'Finboard: orçamento de mercado em 80%',
+        'Finboard: orçamento de supermercado estourado',
+      ])
+    })
+
+    it('nome novo que já tem orçamento segue com os próprios avisos', async () => {
+      const id = await createCategory('feira')
+      await setBudget('feira', 10000)
+      await setBudget('mercado', 20000)
+      await addTransaction({ amountCents: 10000, category: 'feira' })
+      expect(outbox).toHaveLength(1)
+
+      // Os 100% avisados eram do teto de "feira"; o de "mercado" ainda não avisou nada.
+      await renameCategory(id, 'mercado')
+      await addTransaction({ amountCents: 6000, category: 'mercado' })
+
+      expect(outbox.map((message) => message.subject)).toEqual([
+        'Finboard: orçamento de feira estourado',
+        'Finboard: orçamento de mercado em 80%',
+      ])
+    })
+
+    it('não mexe nos avisos de outra conta com a mesma categoria', async () => {
+      const other = await registerAndAuthorize(OTHER)
+      const id = await createCategory('mercado')
+      await setBudget('mercado', 10000, other)
+      await addTransaction({ amountCents: 8000, category: 'mercado' }, other)
+      expect(outbox).toHaveLength(1)
+
+      await renameCategory(id, 'supermercado')
+      await addTransaction({ amountCents: 500, category: 'mercado' }, other)
+
+      expect(outbox).toHaveLength(1)
+    })
+  })
+
   it('usa o orçamento e o gasto de cada conta, e avisa só o dono', async () => {
     const other = await registerAndAuthorize(OTHER)
     await setBudget('mercado', 10000)
