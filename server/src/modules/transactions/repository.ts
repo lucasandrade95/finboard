@@ -413,6 +413,27 @@ export class TransactionsRepository {
     }
   }
 
+  /**
+   * Troca o nome da categoria em todas as transações da conta e registra a mudança no
+   * histórico de cada uma. A mudança é a mesma para todas, então um INSERT … SELECT basta,
+   * sem ler linha a linha. Ele vem antes do UPDATE: depois, nenhuma linha teria o nome antigo.
+   */
+  renameCategory(userId: number, from: string, to: string): void {
+    const changes: FieldChange[] = [{ field: 'category', from, to }]
+    this.db.transaction(() => {
+      this.db
+        .prepare(
+          `INSERT INTO transaction_audit (transaction_id, user_id, action, changes)
+           SELECT id, user_id, 'updated', ? FROM transactions
+           WHERE user_id = ? AND category = ? ORDER BY id`,
+        )
+        .run(JSON.stringify(changes), userId, from)
+      this.db
+        .prepare('UPDATE transactions SET category = ? WHERE user_id = ? AND category = ?')
+        .run(to, userId, from)
+    })()
+  }
+
   deleteById(userId: number, id: number): boolean {
     const remove = this.db.transaction((): boolean => {
       const before = this.findById(userId, id)

@@ -238,7 +238,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   registerAttachmentRoutes(app, new AttachmentsRepository(db))
   registerBudgetRoutes(app, new BudgetsRepository(db))
   registerGoalRoutes(app, new GoalsRepository(db))
-  registerCategoryRoutes(app, new CategoriesRepository(db))
+  registerCategoryRoutes(app, new CategoriesRepository(db, repository))
   registerAccountRoutes(app, accounts)
   registerTransferRoutes(app, new TransfersRepository(db), accounts)
   registerInstallmentRoutes(

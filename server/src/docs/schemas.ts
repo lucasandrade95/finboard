@@ -967,7 +967,9 @@ export const categoryDocs = {
     ...authenticated,
     tags: ['categorias'],
     summary: 'Atualiza categoria',
-    description: 'Renomear propaga o novo nome para as transações e o orçamento da categoria.',
+    description:
+      'Renomear propaga o novo nome para as transações e o orçamento da categoria, e a troca ' +
+      'entra no histórico de cada transação.',
     params: { type: 'object', properties: { id: { type: 'integer' } } },
     body: categoryBody,
     response: {

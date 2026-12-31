@@ -1,4 +1,5 @@
 import type { AppDatabase } from '../../db/connection.js'
+import type { TransactionsRepository } from '../transactions/repository.js'
 import type { CreateCategoryInput, UpdateCategoryInput } from './schemas.js'
 
 export interface CategoryRecord {
@@ -45,7 +46,10 @@ function isUniqueViolation(error: unknown): boolean {
  * Remover do catálogo não mexe em lançamento nenhum: o nome só perde cor e ícone.
  */
 export class CategoriesRepository {
-  constructor(private readonly db: AppDatabase) {}
+  constructor(
+    private readonly db: AppDatabase,
+    private readonly transactions: TransactionsRepository,
+  ) {}
 
   create(userId: number, input: CreateCategoryInput): CategoryWriteResult {
     try {
@@ -94,9 +98,7 @@ export class CategoriesRepository {
           )
           .run({ ...input, id, userId })
         if (current.name !== input.name) {
-          this.db
-            .prepare('UPDATE transactions SET category = ? WHERE user_id = ? AND category = ?')
-            .run(input.name, userId, current.name)
+          this.transactions.renameCategory(userId, current.name, input.name)
           this.renameBudget(userId, current.name, input.name)
         }
       })()
