@@ -194,3 +194,71 @@ describe('GET /api/transactions/:id/history', () => {
     expect(response.statusCode).toBe(401)
   })
 })
+
+describe('histórico ao renomear a categoria no catálogo', () => {
+  async function createCategory(name: string): Promise<number> {
+    const response = await inject({
+      method: 'POST',
+      url: '/api/categories/catalog',
+      payload: { name, color: '#dc2626' },
+    })
+    expect(response.statusCode).toBe(201)
+    return response.json().id as number
+  }
+
+  function updateCategory(id: number, name: string, color = '#dc2626') {
+    return inject({
+      method: 'PUT',
+      url: `/api/categories/catalog/${id}`,
+      payload: { name, color },
+    })
+  }
+
+  it('cada transação da categoria ganha um registro só com a troca do nome', async () => {
+    const categoryId = await createCategory('saúde')
+    const first = await createTransaction()
+    const second = await createTransaction({ ...PHARMACY, description: 'Dentista' })
+    const unrelated = await createTransaction({ ...PHARMACY, category: 'mercado' })
+
+    expect((await updateCategory(categoryId, 'bem-estar')).statusCode).toBe(200)
+
+    for (const id of [first, second]) {
+      const items = (await history(id)).json().items
+      expect(items).toHaveLength(2)
+      expect(items[0]).toMatchObject({
+        transactionId: id,
+        action: 'updated',
+        actor: { email: OWNER.email },
+        changes: [{ field: 'category', from: 'saúde', to: 'bem-estar' }],
+      })
+    }
+    expect((await history(unrelated)).json().items).toHaveLength(1)
+  })
+
+  it('trocar só a cor ou ter a renomeação recusada não cria registro', async () => {
+    const categoryId = await createCategory('saúde')
+    await createCategory('mercado')
+    const id = await createTransaction()
+
+    expect((await updateCategory(categoryId, 'saúde', '#16a34a')).statusCode).toBe(200)
+    expect((await updateCategory(categoryId, 'mercado')).statusCode).toBe(409)
+
+    expect((await history(id)).json().items).toHaveLength(1)
+  })
+
+  it('não registra nada nas transações de outra conta com a mesma categoria', async () => {
+    const categoryId = await createCategory('saúde')
+    const otherAuth = await registerAndAuthorize(OTHER)
+    const created = await inject(
+      { method: 'POST', url: '/api/transactions', payload: PHARMACY },
+      otherAuth,
+    )
+    expect(created.statusCode).toBe(201)
+
+    expect((await updateCategory(categoryId, 'bem-estar')).statusCode).toBe(200)
+
+    const items = (await history(created.json().id, otherAuth)).json().items
+    expect(items).toHaveLength(1)
+    expect(items[0].action).toBe('created')
+  })
+})
