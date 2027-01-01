@@ -147,12 +147,21 @@ export class InstallmentsRepository {
     return this.rows(userId).map(toRecord)
   }
 
-  /** Cancela a compra inteira: o vínculo e todas as parcelas, passadas e futuras. */
+  /**
+   * Cancela a compra inteira: o vínculo e todas as parcelas, passadas e futuras. Cada
+   * parcela sai pela exclusão de transação, que guarda o último estado no histórico.
+   */
   deleteById(userId: number, id: number): boolean {
     return this.db.transaction(() => {
-      this.db
-        .prepare('DELETE FROM transactions WHERE installment_id = ? AND user_id = ?')
-        .run(id, userId)
+      const parcels = this.db
+        .prepare(
+          `SELECT id FROM transactions WHERE installment_id = ? AND user_id = ?
+           ORDER BY installment_number`,
+        )
+        .all(id, userId) as Array<{ id: number }>
+      for (const parcel of parcels) {
+        this.transactions.deleteById(userId, parcel.id)
+      }
       return (
         this.db.prepare('DELETE FROM installments WHERE id = ? AND user_id = ?').run(id, userId)
           .changes > 0

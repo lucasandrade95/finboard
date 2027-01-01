@@ -1196,7 +1196,9 @@ export const installmentDocs = {
     ...authenticated,
     tags: ['parcelamentos'],
     summary: 'Cancela compra parcelada',
-    description: 'Remove o parcelamento e todas as parcelas juntos.',
+    description:
+      'Remove o parcelamento e todas as parcelas juntos. A exclusão entra no histórico de ' +
+      'cada parcela.',
     params: { type: 'object', properties: { id: { type: 'integer' } } },
     response: { 204: noContent, 401: unauthorized, 404: notFound },
   } satisfies FastifySchema,
