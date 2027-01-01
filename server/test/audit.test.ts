@@ -262,3 +262,76 @@ describe('histórico ao renomear a categoria no catálogo', () => {
     expect(items[0].action).toBe('created')
   })
 })
+
+describe('histórico ao cancelar uma compra parcelada', () => {
+  async function createInstallment(auth = ownerAuth): Promise<{ id: number; parcelIds: number[] }> {
+    const created = await inject(
+      {
+        method: 'POST',
+        url: '/api/installments',
+        payload: {
+          description: 'Notebook',
+          totalCents: 10000,
+          installmentCount: 3,
+          firstDueOn: '2026-10-15',
+          category: 'eletrônicos',
+          tags: ['casa'],
+        },
+      },
+      auth,
+    )
+    expect(created.statusCode).toBe(201)
+    const id = created.json().id as number
+    const list = await inject({ method: 'GET', url: '/api/transactions?order=asc' }, auth)
+    const items = list.json().items as Array<{ id: number; installmentId: number | null }>
+    const parcelIds = items.filter((item) => item.installmentId === id).map((item) => item.id)
+    expect(parcelIds).toHaveLength(3)
+    return { id, parcelIds }
+  }
+
+  function cancel(id: number, auth = ownerAuth) {
+    return inject({ method: 'DELETE', url: `/api/installments/${id}` }, auth)
+  }
+
+  it('cada parcela ganha o registro de exclusão com o último estado', async () => {
+    const { id, parcelIds } = await createInstallment()
+
+    expect((await cancel(id)).statusCode).toBe(204)
+
+    for (const [index, parcelId] of parcelIds.entries()) {
+      const items = (await history(parcelId)).json().items
+      expect(items.map((item: { action: string }) => item.action)).toEqual(['deleted', 'created'])
+      expect(items[0].actor).toMatchObject({ email: OWNER.email })
+      expect(items[0].changes).toEqual(
+        expect.arrayContaining([
+          { field: 'description', from: `Notebook (${index + 1}/3)`, to: null },
+          { field: 'amountCents', from: index === 0 ? 3334 : 3333, to: null },
+          { field: 'tags', from: ['casa'], to: null },
+        ]),
+      )
+    }
+  })
+
+  it('não registra exclusão em transação avulsa nem em outro parcelamento', async () => {
+    const single = await createTransaction()
+    const kept = await createInstallment()
+    const { id } = await createInstallment()
+
+    expect((await cancel(id)).statusCode).toBe(204)
+
+    for (const transactionId of [single, ...kept.parcelIds]) {
+      expect((await history(transactionId)).json().items).toHaveLength(1)
+    }
+  })
+
+  it('cancelamento recusado (parcelamento de outra conta) não registra nada', async () => {
+    const otherAuth = await registerAndAuthorize(OTHER)
+    const { id, parcelIds } = await createInstallment(otherAuth)
+
+    expect((await cancel(id)).statusCode).toBe(404)
+
+    for (const parcelId of parcelIds) {
+      expect((await history(parcelId, otherAuth)).json().items).toHaveLength(1)
+    }
+  })
+})
